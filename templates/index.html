@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI PDF Chatbot</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <link rel="stylesheet" type="text/css" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="header-content">
+                <div class="logo">
+                    <i class="fas fa-robot"></i>
+                    <h1>AI PDF Chatbot</h1>
+                </div>
+                <p class="subtitle">Upload your PDF documents and ask questions about them</p>
+            </div>
+        </header>
+
+        <!-- Upload Section -->
+        <div class="upload-section">
+            <div class="upload-card">
+                <div class="upload-area" id="uploadArea">
+                    <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                    <h3>Upload PDF Documents</h3>
+                    <p>Drag and drop your PDF files here, or click to browse</p>
+                    <input type="file" id="fileInput" accept=".pdf" multiple style="display: none;">
+                    <button class="browse-btn" onclick="document.getElementById('fileInput').click()">
+                        <i class="fas fa-folder-open"></i> Browse Files
+                    </button>
+                </div>
+                <div class="file-list" id="fileList"></div>
+                <div class="upload-controls">
+                    <button class="clear-btn" onclick="clearFiles()">
+                        <i class="fas fa-trash"></i> Clear All
+                    </button>
+                    <div class="status" id="status"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Chat Section -->
+        <div class="chat-section">
+            <div class="chat-card">
+                <div class="chat-header">
+                    <i class="fas fa-comments"></i>
+                    <span>Chat with your documents</span>
+                </div>
+                <div class="chat-messages" id="chatMessages">
+                    <div class="welcome-message">
+                        <i class="fas fa-info-circle"></i>
+                        <p>Upload PDF documents above and start asking questions about their content!</p>
+                    </div>
+                </div>
+                <div class="chat-input-container">
+                    <div class="input-wrapper">
+                        <input type="text" id="queryInput" placeholder="Ask a question about your documents..." 
+                               onkeypress="handleKeyPress(event)">
+                        <button class="send-btn" onclick="sendQuery()" id="sendBtn">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let uploadedFiles = [];
+        let isProcessing = false;
+
+        // File upload handling
+        const fileInput = document.getElementById('fileInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const fileList = document.getElementById('fileList');
+        const chatMessages = document.getElementById('chatMessages');
+
+        // Drag and drop functionality
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('drag-over');
+        });
+
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('drag-over');
+        });
+
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('drag-over');
+            const files = Array.from(e.dataTransfer.files).filter(file => file.type === 'application/pdf');
+            handleFiles(files);
+        });
+
+        fileInput.addEventListener('change', (e) => {
+            handleFiles(Array.from(e.target.files));
+        });
+
+        function handleFiles(files) {
+            files.forEach(file => {
+                if (file.type === 'application/pdf') {
+                    uploadFile(file);
+                } else {
+                    showNotification('Only PDF files are allowed', 'error');
+                }
+            });
+        }
+
+        function uploadFile(file) {
+            if (isProcessing) {
+                showNotification('Please wait for the current upload to complete', 'warning');
+                return;
+            }
+
+            isProcessing = true;
+            const formData = new FormData();
+            formData.append('file', file);
+
+            showNotification('Uploading and processing file...', 'info');
+            updateStatus('Processing...');
+
+            fetch('/upload', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    showNotification(data.error, 'error');
+                } else {
+                    uploadedFiles.push(file.name);
+                    updateFileList();
+                    showNotification(data.message, 'success');
+                    updateStatus(`${data.chunks} text chunks loaded`);
+                }
+            })
+            .catch(error => {
+                showNotification('Upload failed: ' + error.message, 'error');
+            })
+            .finally(() => {
+                isProcessing = false;
+            });
+        }
+
+        function updateFileList() {
+            if (uploadedFiles.length === 0) {
+                fileList.innerHTML = '';
+                return;
+            }
+
+            fileList.innerHTML = '<h4>Uploaded Files:</h4>' + 
+                uploadedFiles.map(filename => 
+                    `<div class="file-item"><i class="fas fa-file-pdf"></i> ${filename}</div>`
+                ).join('');
+        }
+
+        function clearFiles() {
+            if (isProcessing) {
+                showNotification('Please wait for the current upload to complete', 'warning');
+                return;
+            }
+
+            fetch('/clear', {
+                method: 'POST'
+            })
+            .then(response => response.json())
+            .then(data => {
+                uploadedFiles = [];
+                updateFileList();
+                showNotification(data.message, 'success');
+                updateStatus('Ready for uploads');
+                clearChat();
+            })
+            .catch(error => {
+                showNotification('Clear failed: ' + error.message, 'error');
+            });
+        }
+
+        function clearChat() {
+            chatMessages.innerHTML = `
+                <div class="welcome-message">
+                    <i class="fas fa-info-circle"></i>
+                    <p>Upload PDF documents above and start asking questions about their content!</p>
+                </div>
+            `;
+        }
+
+        function sendQuery() {
+            const query = document.getElementById('queryInput').value.trim();
+            if (!query) return;
+
+            if (isProcessing) {
+                showNotification('Please wait for file processing to complete', 'warning');
+                return;
+            }
+
+            // Add user message
+            addMessage(query, 'user');
+            document.getElementById('queryInput').value = '';
+
+            // Add loading message
+            const loadingId = addMessage('Thinking...', 'bot', true);
+
+            fetch('/chat', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({query: query})
+            })
+            .then(response => response.json())
+            .then(data => {
+                // Remove loading message
+                document.getElementById(loadingId).remove();
+                
+                if (data.error) {
+                    addMessage('Error: ' + data.error, 'bot error');
+                } else {
+                    addMessage(data.answer, 'bot');
+                }
+            })
+            .catch(error => {
+                document.getElementById(loadingId).remove();
+                addMessage('Error: ' + error.message, 'bot error');
+            });
+        }
+
+        function addMessage(text, type, isLoading = false) {
+            const messageId = 'msg-' + Date.now();
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            messageDiv.id = messageId;
+            
+            if (type === 'user') {
+                messageDiv.innerHTML = `
+                    <div class="message-content">
+                        <i class="fas fa-user"></i>
+                        <span>${text}</span>
+                    </div>
+                `;
+            } else {
+                messageDiv.innerHTML = `
+                    <div class="message-content">
+                        <i class="fas fa-robot"></i>
+                        <span ${isLoading ? 'class="loading"' : ''}>${text}</span>
+                    </div>
+                `;
+            }
+            
+            // Remove welcome message if it exists
+            const welcomeMsg = chatMessages.querySelector('.welcome-message');
+            if (welcomeMsg) {
+                welcomeMsg.remove();
+            }
+            
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+            
+            return messageId;
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendQuery();
+            }
+        }
+
+        function showNotification(message, type) {
+            const notification = document.createElement('div');
+            notification.className = `notification ${type}`;
+            notification.innerHTML = `
+                <i class="fas ${type === 'success' ? 'fa-check-circle' : 
+                                type === 'error' ? 'fa-exclamation-circle' : 
+                                type === 'warning' ? 'fa-exclamation-triangle' : 'fa-info-circle'}"></i>
+                <span>${message}</span>
+            `;
+            
+            document.body.appendChild(notification);
+            
+            setTimeout(() => {
+                notification.classList.add('show');
+            }, 100);
+            
+            setTimeout(() => {
+                notification.classList.remove('show');
+                setTimeout(() => {
+                    document.body.removeChild(notification);
+                }, 300);
+            }, 3000);
+        }
+
+        function updateStatus(message) {
+            document.getElementById('status').textContent = message;
+        }
+
+        // Initialize status
+        fetch('/status')
+        .then(response => response.json())
+        .then(data => {
+            if (data.chunks_loaded > 0) {
+                updateStatus(`${data.chunks_loaded} text chunks loaded`);
+            } else {
+                updateStatus('Ready for uploads');
+            }
+        });
+    </script>
+</body>
+</html>

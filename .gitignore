@@ -1,0 +1,70 @@
+# Virtual Environment
+venv/
+chatbot_env/
+env/
+ENV/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Environment variables
+.env
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Uploads folder (optional - you might want to keep this)
+uploads/*
+!uploads/.gitkeep
+
+# Logs
+*.log
+
+# API Keys (important!)
+*.key
+config.py
+secrets.py
+
+# Model files (they're usually large)
+*.model
+*.pkl
+*.h5
+*.ckpt
+
+# Temporary files
+temp/
+tmp/
